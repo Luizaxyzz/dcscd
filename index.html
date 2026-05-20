@@ -1,0 +1,932 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GERADOR DE ETIQUETAS - FERRAMENTARIA</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: 'Inter', 'Segoe UI', sans-serif; background: linear-gradient(135deg, #dbeafe 0%, #eff6ff 50%, #cffafe 100%); min-height: 100vh; }
+    .page { display: none; }
+    .page.active { display: block; }
+    nav { background: rgba(255,255,255,0.2); backdrop-filter: blur(12px); border-bottom: 1px solid rgba(255,255,255,0.3); position: sticky; top: 0; z-index: 50; }
+    .nav-btn { display: flex; align-items: center; gap: 8px; padding: 10px 20px; border-radius: 16px; font-weight: 600; font-size: 14px; border: none; cursor: pointer; transition: all 0.2s; background: rgba(255,255,255,0.4); color: #1e3a5f; }
+    .nav-btn:hover { background: rgba(255,255,255,0.6); box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+    .nav-btn.active { background: rgba(255,255,255,0.75); box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+    /* Label styles */
+    .label-container { display: inline-block; background: white; border: 1px solid #000; font-family: Arial, Helvetica, sans-serif; }
+    .label-5x2 { width: 5cm; height: 2cm; }
+    .label-75x30 { width: 7.5cm; height: 3cm; }
+    .label-content { display: flex; flex-direction: column; height: 100%; padding: 1.5px; }
+    .label-header { display: flex; align-items: center; justify-content: center; border-bottom: 0.5px solid #000; padding: 1px; height: 22%; }
+    .label-header-text { font-weight: 900; font-size: 7px; letter-spacing: 0.5px; text-align: center; color: #000; }
+    .label-info { flex: 1; display: flex; flex-direction: column; justify-content: space-evenly; padding: 1px 2px; }
+    .info-row { display: flex; justify-content: space-between; gap: 2px; }
+    .info-item { display: flex; align-items: center; font-size: 5px; }
+    .info-item-name { display: flex; align-items: center; font-size: 5px; flex: 1.5; }
+    .info-item-full-left { display: flex; align-items: center; font-size: 5px; flex: 1; }
+    .label-divider { height: 0.5px; background: #000; margin: 1px 0; }
+    .label-sjk { text-align: center; font-size: 4.5px; font-weight: bold; padding: 0 2px; }
+    .label-barcode { display: flex; justify-content: center; align-items: center; }
+    .label-barcode svg { max-width: 100%; }
+    .label-serial { text-align: center; font-size: 4.5px; font-weight: bold; }
+    /* 7.5x3 overrides */
+    .label-75x30 .label-header-text { font-size: 10px; }
+    .label-75x30 .info-item, .label-75x30 .info-item-name, .label-75x30 .info-item-full-left { font-size: 7px; }
+    .label-75x30 .label-sjk { font-size: 7px; }
+    .label-75x30 .label-serial { font-size: 7px; }
+    /* Gestão Visual label */
+    .gv-label { background: white; border: 2px solid #000; display: flex; align-items: center; justify-content: center; font-family: Arial, sans-serif; font-weight: 900; text-transform: uppercase; text-align: center; overflow: hidden; padding: 4px; }
+    .gv-10x6 { width: 10cm; height: 6cm; }
+    .gv-10x3 { width: 10cm; height: 3cm; }
+    /* Expedição A4 label */
+    .expedicao-label { width: 29.7cm; height: 21cm; background: white; border: 2px solid #000; font-family: Arial, sans-serif; display: flex; flex-direction: column; padding: 0.5cm; }
+    .exp-header { display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid #000; padding-bottom: 0.3cm; margin-bottom: 0.3cm; }
+    .exp-logo-group { display: flex; gap: 20px; align-items: center; }
+    .exp-logo-box { border: 2px solid #000; padding: 8px 16px; font-weight: 900; font-size: 14px; letter-spacing: 1px; text-transform: uppercase; }
+    .exp-content { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+    .exp-field { display: flex; margin-bottom: 12px; border-bottom: 1px solid #ccc; padding-bottom: 8px; }
+    .exp-label-txt { font-weight: 900; font-size: 13px; min-width: 160px; text-transform: uppercase; }
+    .exp-value { font-size: 13px; }
+    /* Print */
+    @media print {
+      nav, .print-hidden { display: none !important; }
+      body { background: white !important; }
+      .print-area { display: block !important; }
+      .label-container { page-break-inside: avoid; margin: 2mm; }
+      .gv-label { page-break-inside: avoid; }
+      .expedicao-label { page-break-inside: avoid; width: 100%; height: 100%; }
+      @page { size: A4 landscape; margin: 0; }
+    }
+    .print-area { display: none; }
+    /* Modal */
+    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 100; }
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-track { background: #f1f5f9; } ::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 3px; }
+  </style>
+</head>
+<body>
+
+<nav>
+  <div class="max-w-7xl mx-auto px-8">
+    <div class="flex items-center justify-center h-20 gap-3">
+      <button class="nav-btn active" onclick="showPage('home')" id="btn-home">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+        Home
+      </button>
+      <button class="nav-btn" onclick="showPage('ativos')" id="btn-ativos">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A2 2 0 013 12V7a2 2 0 012-2z"/></svg>
+        Ativos
+      </button>
+      <button class="nav-btn" onclick="showPage('expedicao')" id="btn-expedicao">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"/></svg>
+        Expedição
+      </button>
+      <button class="nav-btn" onclick="showPage('gestao')" id="btn-gestao">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+        Gestão Visual
+      </button>
+    </div>
+  </div>
+</nav>
+
+<!-- ============ HOME PAGE ============ -->
+<div id="page-home" class="page active">
+  <div class="max-w-7xl mx-auto p-8">
+    <!-- Hero Card -->
+    <div class="bg-white rounded-2xl shadow-2xl overflow-hidden mb-8">
+      <div class="bg-gradient-to-r from-blue-800 via-blue-700 to-blue-600 p-12 text-white">
+        <div class="max-w-4xl mx-auto text-center">
+          <h1 class="text-5xl font-bold mb-4 tracking-tight">Sistema de Etiquetas</h1>
+          <p class="text-xl text-cyan-100 leading-relaxed">Plataforma completa para gerenciamento e impressão de etiquetas de ativos e expedição, seguindo os padrões com códigos de barras e formatação profissional.</p>
+        </div>
+      </div>
+      <div class="p-12">
+        <!-- 3 Cards -->
+        <div class="grid md:grid-cols-3 gap-8 mb-12">
+          <div class="bg-gradient-to-br from-blue-50 to-cyan-50 rounded-xl p-6 border-2 border-blue-200 hover:border-cyan-400 transition-all duration-300 hover:shadow-lg">
+            <div class="h-16 w-16 rounded-full bg-gradient-to-br from-blue-500 to-blue-600 text-white flex items-center justify-center mb-4">
+              <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A2 2 0 013 12V7a2 2 0 012-2z"/></svg>
+            </div>
+            <h3 class="text-2xl font-bold text-blue-900 mb-3">Etiquetas de Ativos</h3>
+            <p class="text-gray-700 leading-relaxed">Geração de etiquetas para equipamentos e ativos, com código de barras automático e dados técnicos completos.</p>
+          </div>
+          <button onclick="showPage('expedicao')" class="bg-gradient-to-br from-blue-50 to-cyan-50 rounded-xl p-6 border-2 border-blue-200 hover:border-cyan-400 transition-all duration-300 hover:shadow-lg cursor-pointer text-left w-full">
+            <div class="h-16 w-16 rounded-full bg-gradient-to-br from-cyan-500 to-cyan-600 text-white flex items-center justify-center mb-4">
+              <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"/></svg>
+            </div>
+            <h3 class="text-2xl font-bold text-blue-900 mb-3">Expedição</h3>
+            <p class="text-gray-700 leading-relaxed">Etiquetas A4 completas com template de logos (P2E, EMBRAER, FERRAMENTARIA SJK) para expedição.</p>
+          </button>
+          <button onclick="showPage('gestao')" class="bg-gradient-to-br from-blue-50 to-cyan-50 rounded-xl p-6 border-2 border-blue-200 hover:border-cyan-400 transition-all duration-300 hover:shadow-lg cursor-pointer text-left w-full">
+            <div class="h-16 w-16 rounded-full bg-gradient-to-br from-blue-600 to-cyan-500 text-white flex items-center justify-center mb-4">
+              <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+            </div>
+            <h3 class="text-2xl font-bold text-blue-900 mb-3">Gestão Visual</h3>
+            <p class="text-gray-700 leading-relaxed">Etiquetas personalizadas com texto livre em múltiplos tamanhos (10x6cm e 10x3cm) para gestão visual.</p>
+          </button>
+        </div>
+        <!-- Recursos Principais -->
+        <div class="bg-gradient-to-r from-cyan-50 to-blue-100 rounded-xl p-8 border-l-4 border-blue-600 mb-12">
+          <h2 class="text-3xl font-bold text-blue-900 mb-6">Recursos Principais</h2>
+          <div class="grid md:grid-cols-2 gap-6">
+            <div class="flex items-start gap-3">
+              <svg class="w-6 h-6 text-blue-600 flex-shrink-0 mt-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              <div>
+                <h4 class="font-bold text-blue-900 mb-1">Código de Barras Automático</h4>
+                <p class="text-gray-700 text-sm">Geração automática de códigos de barras a partir do Serial Number</p>
+              </div>
+            </div>
+            <div class="flex items-start gap-3">
+              <svg class="w-6 h-6 text-blue-600 flex-shrink-0 mt-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              <div>
+                <h4 class="font-bold text-blue-900 mb-1">Formatação Automática</h4>
+                <p class="text-gray-700 text-sm">Datas em formato americano e ajuste dinâmico de texto</p>
+              </div>
+            </div>
+            <div class="flex items-start gap-3">
+              <svg class="w-6 h-6 text-blue-600 flex-shrink-0 mt-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              <div>
+                <h4 class="font-bold text-blue-900 mb-1">Filtragem Inteligente</h4>
+                <p class="text-gray-700 text-sm">Busca por Serial Number e Location com seleção múltipla</p>
+              </div>
+            </div>
+            <div class="flex items-start gap-3">
+              <svg class="w-6 h-6 text-blue-600 flex-shrink-0 mt-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              <div>
+                <h4 class="font-bold text-blue-900 mb-1">Padrão Profissional</h4>
+                <p class="text-gray-700 text-sm">Seguindo rigorosamente o modelo e formatação profissional</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <!-- Como Usar -->
+    <div class="bg-white rounded-2xl shadow-2xl overflow-hidden">
+      <div class="bg-gradient-to-r from-blue-700 via-blue-600 to-cyan-600 p-8 text-white">
+        <h2 class="text-3xl font-bold text-center">Como Usar o Sistema</h2>
+      </div>
+      <div class="p-12">
+        <!-- Ativos -->
+        <div class="mb-12">
+          <div class="flex items-center gap-3 mb-6">
+            <div class="h-12 w-12 rounded-full bg-gradient-to-br from-blue-500 to-blue-600 text-white flex items-center justify-center">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A2 2 0 013 12V7a2 2 0 012-2z"/></svg>
+            </div>
+            <h3 class="text-2xl font-bold text-blue-900">Etiquetas de Ativos</h3>
+          </div>
+          <div class="grid md:grid-cols-4 gap-6">
+            <div class="bg-gradient-to-br from-blue-50 to-cyan-50 rounded-xl p-6 border border-blue-200">
+              <div class="h-12 w-12 rounded-full bg-gradient-to-br from-blue-500 to-blue-600 text-white flex items-center justify-center font-bold text-xl mb-4">1</div>
+              <h4 class="font-bold text-blue-900 mb-3">Prepare o Excel</h4>
+              <p class="text-sm text-gray-700 leading-relaxed">Organize seus dados com as colunas:<br><span class="font-semibold text-blue-700">ECODE, PN, GSE, Serial Number, Location, Exp. Date, SJK e Descrição</span></p>
+            </div>
+            <div class="bg-gradient-to-br from-blue-50 to-cyan-50 rounded-xl p-6 border border-blue-200">
+              <div class="h-12 w-12 rounded-full bg-gradient-to-br from-cyan-500 to-cyan-600 text-white flex items-center justify-center font-bold text-xl mb-4">2</div>
+              <h4 class="font-bold text-blue-900 mb-3">Faça o Upload</h4>
+              <p class="text-sm text-gray-700 leading-relaxed">Clique em <span class="font-semibold text-blue-700">"Ativos"</span> no menu e faça o upload do arquivo Excel. O sistema processará automaticamente todos os dados.</p>
+            </div>
+            <div class="bg-gradient-to-br from-blue-50 to-cyan-50 rounded-xl p-6 border border-blue-200">
+              <div class="h-12 w-12 rounded-full bg-gradient-to-br from-blue-600 to-cyan-500 text-white flex items-center justify-center font-bold text-xl mb-4">3</div>
+              <h4 class="font-bold text-blue-900 mb-3">Selecione e Filtre</h4>
+              <p class="text-sm text-gray-700 leading-relaxed">Use os filtros por <span class="font-semibold text-blue-700">Serial Number</span> ou <span class="font-semibold text-blue-700">Location</span>. Selecione as etiquetas desejadas.</p>
+            </div>
+            <div class="bg-gradient-to-br from-blue-50 to-cyan-50 rounded-xl p-6 border border-blue-200">
+              <div class="h-12 w-12 rounded-full bg-gradient-to-br from-cyan-600 to-blue-500 text-white flex items-center justify-center font-bold text-xl mb-4">4</div>
+              <h4 class="font-bold text-blue-900 mb-3">Imprima</h4>
+              <p class="text-sm text-gray-700 leading-relaxed">Escolha o tamanho da etiqueta <span class="font-semibold text-blue-700">(5x2cm ou 7,5x3cm)</span> e imprima.</p>
+            </div>
+          </div>
+        </div>
+        <!-- Gestão Visual -->
+        <div class="mb-12">
+          <div class="flex items-center gap-3 mb-6">
+            <div class="h-12 w-12 rounded-full bg-gradient-to-br from-cyan-500 to-cyan-600 text-white flex items-center justify-center">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+            </div>
+            <h3 class="text-2xl font-bold text-blue-900">Etiquetas de Gestão Visual</h3>
+          </div>
+          <div class="grid md:grid-cols-3 gap-6">
+            <div class="bg-gradient-to-br from-cyan-50 to-blue-50 rounded-xl p-6 border border-cyan-200">
+              <div class="h-12 w-12 rounded-full bg-gradient-to-br from-cyan-500 to-cyan-600 text-white flex items-center justify-center font-bold text-xl mb-4">1</div>
+              <h4 class="font-bold text-blue-900 mb-3">Acesse Gestão Visual</h4>
+              <p class="text-sm text-gray-700 leading-relaxed">Clique em <span class="font-semibold text-cyan-700">Gestão Visual</span> no menu para acessar o gerador de etiquetas personalizadas.</p>
+            </div>
+            <div class="bg-gradient-to-br from-cyan-50 to-blue-50 rounded-xl p-6 border border-cyan-200">
+              <div class="h-12 w-12 rounded-full bg-gradient-to-br from-blue-500 to-cyan-500 text-white flex items-center justify-center font-bold text-xl mb-4">2</div>
+              <h4 class="font-bold text-blue-900 mb-3">Digite o Texto</h4>
+              <p class="text-sm text-gray-700 leading-relaxed">Escreva o texto livre que deseja imprimir. O tamanho da fonte se ajusta automaticamente ao conteúdo.</p>
+            </div>
+            <div class="bg-gradient-to-br from-cyan-50 to-blue-50 rounded-xl p-6 border border-cyan-200">
+              <div class="h-12 w-12 rounded-full bg-gradient-to-br from-cyan-600 to-blue-500 text-white flex items-center justify-center font-bold text-xl mb-4">3</div>
+              <h4 class="font-bold text-blue-900 mb-3">Escolha e Imprima</h4>
+              <p class="text-sm text-gray-700 leading-relaxed">Selecione o tamanho <span class="font-semibold text-cyan-700">(10x6cm ou 10x3cm)</span>, visualize o preview e clique em <strong>Gerar Etiqueta</strong>.</p>
+            </div>
+          </div>
+        </div>
+        <!-- Expedição -->
+        <div>
+          <div class="flex items-center gap-3 mb-6">
+            <div class="h-12 w-12 rounded-full bg-gradient-to-br from-purple-500 to-purple-600 text-white flex items-center justify-center">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"/></svg>
+            </div>
+            <h3 class="text-2xl font-bold text-blue-900">Etiquetas de Expedição</h3>
+          </div>
+          <div class="grid md:grid-cols-3 gap-6">
+            <div class="bg-gradient-to-br from-purple-50 to-blue-50 rounded-xl p-6 border border-purple-200">
+              <div class="h-12 w-12 rounded-full bg-gradient-to-br from-purple-500 to-purple-600 text-white flex items-center justify-center font-bold text-xl mb-4">1</div>
+              <h4 class="font-bold text-blue-900 mb-3">Acesse Expedição</h4>
+              <p class="text-sm text-gray-700 leading-relaxed">Clique em <span class="font-semibold text-purple-700">Expedição</span> no menu para acessar o sistema de etiquetas A4.</p>
+            </div>
+            <div class="bg-gradient-to-br from-purple-50 to-blue-50 rounded-xl p-6 border border-purple-200">
+              <div class="h-12 w-12 rounded-full bg-gradient-to-br from-blue-500 to-purple-500 text-white flex items-center justify-center font-bold text-xl mb-4">2</div>
+              <h4 class="font-bold text-blue-900 mb-3">Insira o Texto</h4>
+              <p class="text-sm text-gray-700 leading-relaxed">Preencha os campos desejados. A etiqueta A4 inclui o template com logos EMBRAER, P2E e FERRAMENTARIA SJK.</p>
+            </div>
+            <div class="bg-gradient-to-br from-purple-50 to-blue-50 rounded-xl p-6 border border-purple-200">
+              <div class="h-12 w-12 rounded-full bg-gradient-to-br from-purple-600 to-blue-500 text-white flex items-center justify-center font-bold text-xl mb-4">3</div>
+              <h4 class="font-bold text-blue-900 mb-3">Gere e Imprima</h4>
+              <p class="text-sm text-gray-700 leading-relaxed">Visualize o preview e imprima em <span class="font-semibold text-purple-700">formato A4 landscape</span> completo (29,7cm x 21cm).</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="mt-8 text-center text-gray-500 text-sm" style="opacity:0.65">© <span id="year"></span> Maria Luiza Monteiro e Wesley de Paula</div>
+  </div>
+</div>
+
+<!-- ============ ATIVOS PAGE ============ -->
+<div id="page-ativos" class="page">
+  <div class="max-w-7xl mx-auto p-8">
+    <div class="bg-white rounded-2xl shadow-2xl overflow-hidden mb-8">
+      <div class="bg-gradient-to-r from-blue-800 via-blue-700 to-blue-600 p-8 text-white">
+        <div class="flex items-center justify-between">
+          <div>
+            <h1 class="text-4xl font-bold mb-2 tracking-tight">Gerador de Etiquetas Ativos</h1>
+            <p class="text-cyan-100">Importe seu arquivo Excel e gere etiquetas profissionais</p>
+          </div>
+          <div class="hidden md:block bg-white/10 backdrop-blur-sm rounded-lg p-4 border border-white/20">
+            <svg class="w-16 h-16 text-cyan-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+          </div>
+        </div>
+      </div>
+      <div class="p-8">
+        <div id="upload-area" class="border-2 border-dashed border-blue-300 rounded-xl p-12 text-center hover:border-cyan-400 hover:bg-cyan-50/50 transition-all duration-300 cursor-pointer group">
+          <label for="file-upload" class="cursor-pointer block">
+            <div class="mb-6">
+              <div class="mx-auto h-20 w-20 rounded-full bg-gradient-to-br from-blue-400 to-cyan-500 flex items-center justify-center group-hover:scale-110 transition-transform duration-300">
+                <svg class="w-10 h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+              </div>
+            </div>
+            <div class="space-y-2">
+              <p id="upload-filename" class="text-2xl font-semibold text-gray-800">Selecione seu arquivo Excel</p>
+              <p class="text-gray-500">Arraste e solte ou clique para fazer upload</p>
+              <p class="text-sm text-gray-400">Formatos aceitos: .xlsx, .xls</p>
+            </div>
+            <input id="file-upload" type="file" accept=".xlsx,.xls" class="hidden" onchange="handleFileUpload(this)">
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <!-- Filters & List (hidden until file loaded) -->
+    <div id="ativos-content" style="display:none">
+      <!-- Filters -->
+      <div class="bg-white rounded-lg shadow-lg p-6 mb-6 print-hidden">
+        <div class="flex flex-col gap-4">
+          <div class="flex gap-2">
+            <button id="btn-filter-serial" onclick="setFilter('serial')" class="flex-1 px-4 py-2 rounded-lg font-medium transition-all bg-blue-600 text-white">Buscar por Serial Number</button>
+            <button id="btn-filter-location" onclick="setFilter('location')" class="flex-1 px-4 py-2 rounded-lg font-medium transition-all bg-gray-100 text-gray-700 hover:bg-gray-200">Buscar por Location</button>
+          </div>
+          <div class="relative">
+            <svg class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input id="search-input" type="text" placeholder="Pesquisar por Serial Number..." oninput="renderLabelList()" class="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900">
+          </div>
+          <div class="flex items-center justify-between flex-wrap gap-3">
+            <div class="flex items-center gap-3 flex-wrap">
+              <span id="selection-count" class="text-sm text-gray-600">Selecione as etiquetas para imprimir</span>
+              <button onclick="selectAll()" class="flex items-center gap-2 px-4 py-2 text-sm bg-green-100 text-green-700 rounded-lg hover:bg-green-200 transition-colors font-medium">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                Selecionar Todas
+              </button>
+              <button id="deselect-btn" onclick="deselectAll()" style="display:none" class="flex items-center gap-2 px-4 py-2 text-sm bg-red-100 text-red-700 rounded-lg hover:bg-red-200 transition-colors font-medium">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                Desmarcar Todas
+              </button>
+            </div>
+            <button onclick="openPrintModal()" id="print-btn" disabled class="flex items-center gap-2 bg-blue-600 text-white px-6 py-3 rounded-lg hover:bg-blue-700 transition-colors font-medium disabled:bg-gray-400 disabled:cursor-not-allowed">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+              Imprimir Selecionadas
+            </button>
+          </div>
+        </div>
+      </div>
+      <!-- Label grid -->
+      <div class="bg-white rounded-lg shadow-lg p-6 print-hidden">
+        <h2 class="text-xl font-bold text-gray-800 mb-4">Etiquetas Disponíveis (<span id="label-count">0</span>)</h2>
+        <div id="label-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 max-h-96 overflow-y-auto"></div>
+      </div>
+    </div>
+
+    <!-- Print Modal -->
+    <div id="print-modal" class="modal-overlay print-hidden" style="display:none">
+      <div class="bg-white rounded-lg shadow-xl p-8 max-w-md w-full mx-4">
+        <h3 class="text-2xl font-bold text-gray-800 mb-4">Escolha o Tamanho da Etiqueta</h3>
+        <p class="text-gray-600 mb-6">Selecione o tamanho de impressão para a impressora Zebra</p>
+        <div class="space-y-3 mb-6">
+          <label id="size-5x2-label" class="flex items-center p-4 border-2 rounded-lg cursor-pointer transition-all border-blue-500 bg-blue-50">
+            <input type="radio" name="label-size" value="5x2" checked onchange="setLabelSize(this)" class="h-5 w-5 text-blue-600">
+            <span class="ml-3 text-lg font-medium">5cm x 2cm</span>
+          </label>
+          <label id="size-75x30-label" class="flex items-center p-4 border-2 rounded-lg cursor-pointer transition-all border-gray-200 hover:border-blue-300">
+            <input type="radio" name="label-size" value="75x30" onchange="setLabelSize(this)" class="h-5 w-5 text-blue-600">
+            <span class="ml-3 text-lg font-medium">7,5cm x 3cm</span>
+          </label>
+        </div>
+        <div class="flex gap-3">
+          <button onclick="closePrintModal()" class="flex-1 px-6 py-3 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors font-medium">Cancelar</button>
+          <button onclick="doPrint()" class="flex-1 px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium">Imprimir</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Print area -->
+    <div id="print-area" class="print-area"></div>
+  </div>
+</div>
+
+<!-- ============ EXPEDIÇÃO PAGE ============ -->
+<div id="page-expedicao" class="page">
+  <div class="max-w-3xl mx-auto p-8">
+    <!-- Header -->
+    <div class="bg-white rounded-2xl shadow-2xl overflow-hidden mb-6">
+      <div class="bg-gradient-to-r from-blue-700 via-blue-600 to-blue-500 p-8 text-white flex items-center justify-between">
+        <div>
+          <h1 class="text-3xl font-bold tracking-tight">GESTÃO VISUAL - EXPEDIÇÃO</h1>
+          <p class="text-blue-200 text-sm mt-1">Gere etiquetas A4 completas para expedição</p>
+        </div>
+        <div class="bg-white/10 rounded-xl p-4 border border-white/20">
+          <svg class="w-10 h-10 text-cyan-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+        </div>
+      </div>
+
+      <!-- Form -->
+      <div class="p-8">
+        <!-- Textarea -->
+        <div class="mb-6">
+          <label class="block text-sm font-semibold text-blue-700 mb-2">Texto da Etiqueta</label>
+          <textarea id="exp-texto" rows="5" oninput="expUpdatePreview()" class="w-full border border-gray-300 rounded-lg px-4 py-3 focus:ring-2 focus:ring-blue-500 focus:outline-none text-gray-900 resize-none" placeholder="Digite o conteúdo que será impresso na etiqueta"></textarea>
+          <p id="exp-char-count" class="text-xs text-gray-400 mt-1">0 caracteres</p>
+        </div>
+
+        <!-- Font type + size -->
+        <div class="grid grid-cols-2 gap-4 mb-6">
+          <div>
+            <label class="block text-sm font-semibold text-gray-700 mb-2">Tipo de fonte</label>
+            <select id="exp-font" onchange="expUpdatePreview()" class="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none text-gray-900 bg-white">
+              <option value="Arial">Arial</option>
+              <option value="Helvetica">Helvetica</option>
+              <option value="Times New Roman">Times New Roman</option>
+              <option value="Courier New">Courier New</option>
+              <option value="Georgia">Georgia</option>
+              <option value="Verdana">Verdana</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-sm font-semibold text-gray-700 mb-2">Tamanho da fonte</label>
+            <div class="flex items-center gap-2">
+              <input id="exp-fontsize" type="number" min="8" max="200" placeholder="Auto" oninput="expUpdatePreview()" class="flex-1 border border-gray-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none text-gray-900">
+              <span class="text-gray-500 font-medium">px</span>
+            </div>
+            <p id="exp-fontsize-hint" class="text-xs text-gray-400 mt-1">Tamanho automático: 48px</p>
+          </div>
+        </div>
+
+        <!-- Formatação do Texto -->
+        <div class="border border-gray-200 rounded-xl p-5 mb-6 bg-gray-50">
+          <p class="text-sm font-semibold text-gray-700 mb-4">Formatação do Texto</p>
+          <div class="flex flex-wrap items-center gap-6 mb-4">
+            <!-- Cor -->
+            <div>
+              <p class="text-xs text-gray-500 mb-2">Cor do Texto</p>
+              <div class="flex items-center gap-2">
+                <input type="color" id="exp-color" value="#000000" oninput="expUpdatePreview()" class="w-10 h-10 rounded cursor-pointer border border-gray-300">
+                <input type="text" id="exp-color-hex" value="#000000" oninput="expSyncColor()" class="w-24 border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 font-mono focus:ring-2 focus:ring-blue-500 focus:outline-none">
+              </div>
+            </div>
+            <!-- Alinhamento -->
+            <div>
+              <p class="text-xs text-gray-500 mb-2">Alinhamento</p>
+              <div class="flex gap-1">
+                <button id="exp-align-left" onclick="expSetAlign('left')" class="p-2 rounded-lg border border-gray-300 hover:bg-blue-50 transition-colors">
+                  <svg class="w-5 h-5 text-gray-600" fill="currentColor" viewBox="0 0 24 24"><path d="M3 5h18v2H3V5zm0 6h12v2H3v-2zm0 6h18v2H3v-2z"/></svg>
+                </button>
+                <button id="exp-align-center" onclick="expSetAlign('center')" class="p-2 rounded-lg border border-blue-500 bg-blue-500 hover:bg-blue-600 transition-colors">
+                  <svg class="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 24 24"><path d="M3 5h18v2H3V5zm3 6h12v2H6v-2zm-3 6h18v2H3v-2z"/></svg>
+                </button>
+                <button id="exp-align-right" onclick="expSetAlign('right')" class="p-2 rounded-lg border border-gray-300 hover:bg-blue-50 transition-colors">
+                  <svg class="w-5 h-5 text-gray-600" fill="currentColor" viewBox="0 0 24 24"><path d="M3 5h18v2H3V5zm6 6h12v2H9v-2zm-6 6h18v2H3v-2z"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+          <!-- Estilo -->
+          <div>
+            <p class="text-xs text-gray-500 mb-2">Estilo do Texto</p>
+            <div class="flex gap-2">
+              <button id="exp-bold-btn" onclick="expToggleStyle('bold')" class="flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-300 hover:bg-gray-100 transition-colors text-sm font-medium text-gray-700">
+                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M15.6 10.79c.97-.67 1.65-1.77 1.65-2.79 0-2.26-1.75-4-4-4H7v14h7.04c2.09 0 3.71-1.7 3.71-3.79 0-1.52-.86-2.82-2.15-3.42zM10 6.5h3c.83 0 1.5.67 1.5 1.5S13.83 9.5 13 9.5h-3v-3zm3.5 9H10v-3h3.5c.83 0 1.5.67 1.5 1.5s-.67 1.5-1.5 1.5z"/></svg>
+                Negrito
+              </button>
+              <button id="exp-italic-btn" onclick="expToggleStyle('italic')" class="flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-300 hover:bg-gray-100 transition-colors text-sm font-medium text-gray-700">
+                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M10 4v3h2.21l-3.42 8H6v3h8v-3h-2.21l3.42-8H18V4h-8z"/></svg>
+                Itálico
+              </button>
+              <button id="exp-underline-btn" onclick="expToggleStyle('underline')" class="flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-300 hover:bg-gray-100 transition-colors text-sm font-medium text-gray-700">
+                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12 17c3.31 0 6-2.69 6-6V3h-2.5v8c0 1.93-1.57 3.5-3.5 3.5S8.5 12.93 8.5 11V3H6v8c0 3.31 2.69 6 6 6zm-7 2v2h14v-2H5z"/></svg>
+                Sublinhado
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Buttons -->
+        <button onclick="expAddToList()" class="w-full flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white py-3 rounded-xl font-semibold text-base mb-3 transition-colors shadow">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+          Adicionar à Lista
+        </button>
+        <button onclick="expPrintSingle()" class="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600 text-white py-3 rounded-xl font-semibold text-base transition-colors shadow">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+          Gerar Etiqueta Individual
+        </button>
+      </div>
+    </div>
+
+    <!-- Preview -->
+    <div class="bg-white rounded-2xl shadow-xl p-6 mb-6">
+      <h2 class="text-lg font-bold text-blue-600 mb-4 text-center">Pré-visualização (Escala 50%)</h2>
+      <div style="display:flex; justify-content:center; background:#f1f5f9; padding:24px; border-radius:12px;">
+        <!-- Label at 50% scale -->
+        <div style="transform:scale(0.5); transform-origin:top center; width:29.7cm; height:21cm; flex-shrink:0; margin-bottom: calc(21cm * -0.5 - 12px);">
+          <div id="exp-preview-label" style="width:29.7cm; height:21cm; background:white; border:1.5px solid #ccc; display:flex; flex-direction:column; padding:1cm; box-sizing:border-box; font-family:Arial,sans-serif;">
+            <!-- Header logos -->
+            <div style="display:flex; align-items:center; justify-content:space-between; padding-bottom:0.5cm; margin-bottom:0.3cm; border-bottom:1px solid #ddd;">
+              <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABQAAAAFBCAQAAACCpsqmAAAABGdBTUEAALGPC/xhBQAAACBjSFJNAAB6JgAAgIQAAPoAAACA6AAAdTAAAOpgAAA6mAAAF3CculE8AAAAAmJLR0QAAKqNIzIAAAAJcEhZcwAADiwAAA4sAfmb7hAAAAAHdElNRQfkBQ4LNwNsZRUYAABMcklEQVR42u3dd4BU1dk/8O+908vubO+9sYVdelXEgg1jxV6woTEm7xtTTKJv2i8xppievEk0GkFjNzEaNfpaQERARXpngaXD9jJ9bvn9sZqgIO7cndkzM/v9nL9Y9s4892GYeebcc58jgUaZ87AU5VkH7gr8l2YREoBs35B9WXjbAdGJICIiIhod6pCHiur0R01B6GKG5XD+ZTpmiE4EERER0ehwEv5bLjzVuVISVPxBtwzkfuky0zjRiSAiIiIaHSrQZM/9vHWvqOIPuimc8cNma4XoRBARERGNDoWoLfT82uwTV/7Javr9DemlohNBRERENBpcCqBkgvsVWRFX/kl62gu1xRWiU0FEREQ0GozDTGv+Zfat4lb+QZd014qKegcuEZ0MIiIiolT3FQD16VnfsXSJK/6gQ7dvLZwONIpOBxEREVGqmwigqjbtUVNYbPlnPZR3AVAtOh1EREREqW4iviUXnOpaIWliyz9zf97t/yXPFp0OIiIiolRXiwn23M9b94pc+QcdujmU9YMZ1ibR6SAiIiJKdRmozs/4tdkrtviDLqvpf2pws/ULERERUZyloWyi61+yKrr8k3T3c7UFhaLTQURERJTapuNUS+4lDqFNXz4q/1zvVIxh+UdEREQUV2WoSs/+H0un6OIPOnTHlpJpwGmiU0JERESUuk6BjorqtEdMIdGlH3To1v155wH1opNCRERElLoqcKZUdKpzueimL4PD3Jtz80+kWaKTQkRERJS6ajHdkX2Lba/owu/D8i+Y/d3Ztimik0JERESUunJRmZv5K3O/6MJvcMhaxh+a3HWik0JERESUqpoAlI13vSi+6cvgkHT3szW5+aLTQkRERJSqJmOWOf8ix2bxTV8+Gs63KmtyRKeFiIiIKFXVoCkj6y5Ll+ii7z/DsblsCqCLTgwRERFRKroYQFlV+qOmoOii7z/Dti//XGCy6NQQERERpaImnCcXn+5cLidE05fBYenOvn6+VCs6NURERESpqAAz7DkJ0/RlcJgC2XefYW0SnRoiIiKi1NOMctTlZ/zCPCC65PtY+adm/m68u1F0coiIiIhSTwt0FLe4X5IV0SXf0UPS056uzqkSnRwiIiKi1NOE00yFl9g3JU7Tl8Hyz/lmRUUWZotODxEREVGqqcBYT+a3rAnU9GVwODaUTXaLTg4RERFRqtFhRXll+iOJ1PRlcNj2F50N3C46QURERESpZTqulAtPTaymL4PD0pVzrYJm0QkiIiIiSiU6ctBsy7vFtiexVv5Bh27yZd0501wjOkVEREREqeQUpKE+33OfxSu62Dt2yJGMX01ys/wjIiIiiqF6AMVj0/4pR0QXe8cp//T0J8fkVIhOEREREVEqacF55oKL7BsS79IvdEl3vV5aViI6RURERESppBBj0rK/Ze0QXeodf9jXlI4DpotOEhEREVHqyEVVVdrDppDoQu/4w7an+EyAG78RERERxcgcfFEumOVaLiVc05fBYe3Kvwq4SHSaiIiIiFJFPVrsuQusbYm48g86dLM36ytnmTj7R0RERBQT5wOoycu4z9wvusz7tCFHPPdNdFSJThQRERFRaqiGhLIW9wuJ2PTlw/JP8zzWlFMqOlFEREREqWEsLjHnXeDYmKiXfqFLuvu1irJC0YkiIiIiSg2laEjL/palXXSRd6LhWFU81oHHRKeKiIiIKDVUVaYvTNSmL4PDtrP4NGCS6EQRERERJb8r8IxUNMv5TqI2fRkc1s6CK3SMEZ0sIiIiouTXgsmOnJtsexN35R906GZfzn/fLJ8sOllEREREye5vAGpyM39u7hNd4J14yGHPvePtnP0jIiIiGqZp0FE+zvUPkyq6wDvxkLT0Rc2ZJaLTRURERJTsqnGuKf8Cx/rEvvQLXdLTXq0tKxCdLiIiIqJkV43xadl3WjtEl3efPZyrSppyRKeLiIiIKLlNAVBR5lloCogu7j572HYUzgLmik4ZERERUTKrx5MomeVcKgsv7j57WA8XXLpcGic6ZURERETJrBFT7Dk32NtEl3ZDGRZv7hdvlceLThkRERFRMitDdV7mTxO96cvgMIUzfzDJVi86ZURERETJ60xslUrHpj0vR0SXdkMZspr253pPreikERERESWvakwyFV5kX5foTV8Gh6S7XxpTnId5otNGRERElJyuQAEmpGV9PRmavgyWf673Khoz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ERERpaZGTDcVzLNvTKzGMI7tJSexKyARERFRnFwJHSXj3C8l1h4hzhUVjRI+Jzo5RERERKmqDLX5GfeZE2iPEEl3vVBRlFB3qBAREdFx8S7gJNUHp6/87eB+dZyaKTqWj6i1albmUmewX3QgREREdEIsAJNWP7KVCet6PlCr1HJdEh0NAOiS0qyZq5fZlG7RoRAREdEJsABMYu2owuq9xW9o6UqjbhYdDQDocmScb6BllUM7IjoUIiIiotQ1Fi3urC9bD4teA/jRsHTkXqmDXQGJiIiI4mgSrpKKznasSpTGMLa9+WfYRCeFiIiIKLV9AUB5XdoTibJHiHN9+UQ7xotOCxERER0X1wCmhFUAMrsy3tRCSovmFB0NoORHxhS/va9nLraKDoWIiIiOwQIwZfQiN1i1YmC73qLmiI4FUCrC+XlLD/r7RAdCREREx2ABmEI64VKv3bJjpVKqVotvDKM0qM7spa5Ir+hAiIiI6BNYAKaUDjiw5lDZ67pFGatZxcaiy+oEJdy4wqp1iU4LERERfQwLwBSzE0CJL3dp8IA6XvOIjUUzKZP6O05fq+nsCkhEREQUZydBR9HJrrclTfT9wNb9eecDp4lOCBEREVHqexZAdXn6n80B0SWgfXvBzDTR6SAiIqKj8BJwinoagKcvc7HWH2nWhNZfarbekvOO1BEUnRIiIiL6EAvAFNaL8nDd+70b9SYlHwLvClaKlaqCt+T+M7FNdEqIiIgILABT3CGYtH2tRUuVfLVOF/hvrdSEPHlvtYe6RSeEiIiIwAIw5XXhbKzqrHxdUdQWzSEqCl1SmyNyzjsehS1hiIiIxGMBmPJaARQGC5cHd6ktaraoKHSTOjnSe9IqSW8XnRAiIqJRjwXgqNCOenXjxvzlWpVSKWqPEM0SmXxk33Ube8CugEREREQjpAQ1hZ5fm70CuwLuLpzDroBERESicQZwFOlHpjdriX440qJliIlAzVDH57574HBAdCqIiIhGNRaAo0oPmpVpaw6s0mqVEjGNYdR8rSFrmbXbJzoVREREo5jA7nAkRjVCsNR2/zz4OV3I88tS+oO1X/YF1opOBBER0aj1/wGfn4OVv3ttigAAACV0RVh0ZGF0ZTpjcmVhdGUAMjAyMC0wNS0xNFQxMTo0MzoxOSswMDowMCPE2bMAAAAldEVYdGRhdGU6bW9kaWZ5ADIwMjAtMDUtMTNUMTg6MjY6MjMrMDA6MDAMlso4AAAATXRFWHRzb2Z0d2FyZQBJbWFnZU1hZ2ljayA2LjguOS05IFExNiB4ODZfNjQgMjAxOS0xMS0xMiBodHRwOi8vd3d3LmltYWdlbWFnaWNrLm9yZ2RU/qAAAAAYdEVYdFRodW1iOjpEb2N1bWVudDo6UGFnZXMAMaf/uy8AAAAYdEVYdFRodW1iOjpJbWFnZTo6SGVpZ2h0ADYwMQ3ZjSMAAAAYdEVYdFRodW1iOjpJbWFnZTo6V2lkdGgAMjQwMNKIpQ0AAAAZdEVYdFRodW1iOjpNaW1ldHlwZQBpbWFnZS9wbmc/slZOAAAAF3RFWHRUaHVtYjo6TVRpbWUAMTU4OTM5NDM4MyqP/6MAAAATdEVYdFRodW1iOjpTaXplADQyLjNLQkKfKOv7AAAAJHRFWHRUaHVtYjo6VVJJAGZpbGU6Ly9lbWJyYWVyLWxvZ28tMS5wbmeUrMfbAAAAAElFTkSuQmCC" alt="EMBRAER" style="height:1.2cm; object-fit:contain;">
+              <div style="border:2px solid #1d4ed8; padding:4px 14px; font-weight:900; font-size:22px; color:#1d4ed8; letter-spacing:2px; border-radius:4px;">P2E</div>
+            </div>
+            <!-- Content -->
+            <div id="exp-preview-text" style="flex:1; display:flex; align-items:center; justify-content:center; font-size:48px; color:#aaa; font-style:italic;">
+              O texto aparecerá aqui
+            </div>
+            <!-- Footer -->
+            <div style="text-align:center; font-size:11px; color:#666; letter-spacing:1px; border-top:1px solid #ddd; padding-top:6px;">FERRAMENTARIA S.J.</div>
+          </div>
+        </div>
+      </div>
+      <p class="text-center text-sm text-gray-500 mt-4">Tamanho: A4 Landscape (29.7cm x 21cm)</p>
+
+      <!-- Lista de etiquetas -->
+      <div id="exp-list-section" style="display:none" class="mt-6">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="font-bold text-gray-700">Lista de Etiquetas (<span id="exp-list-count">0</span>)</h3>
+          <div class="flex gap-2">
+            <button onclick="expPrintAll()" class="flex items-center gap-2 bg-blue-600 text-white px-5 py-2 rounded-lg hover:bg-blue-700 transition-colors font-medium text-sm">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+              Imprimir Todas
+            </button>
+            <button onclick="expClearList()" class="flex items-center gap-2 bg-red-100 text-red-700 px-4 py-2 rounded-lg hover:bg-red-200 transition-colors font-medium text-sm">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+              Limpar Lista
+            </button>
+          </div>
+        </div>
+        <div id="exp-list-items" class="space-y-2 max-h-48 overflow-y-auto"></div>
+      </div>
+    </div>
+
+    <!-- Dicas de Uso -->
+    <div class="bg-blue-50 border border-blue-200 rounded-2xl p-6">
+      <div class="flex items-center gap-2 mb-3">
+        <svg class="w-5 h-5 text-blue-500 flex-shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>
+        <h3 class="font-bold text-blue-800">Dicas de Uso</h3>
+      </div>
+      <ul class="space-y-2 text-sm text-gray-700">
+        <li><span class="font-semibold text-gray-800">Adicionar à Lista:</span> Crie múltiplas etiquetas e imprima todas de uma vez, uma por página</li>
+        <li><span class="font-semibold text-gray-800">Impressão Individual:</span> Gere uma única etiqueta A4 sem adicionar à lista</li>
+        <li>Esta etiqueta ocupa toda a folha A4 landscape (29.7cm x 21cm)</li>
+        <li>O tamanho da fonte se ajusta automaticamente de acordo com o comprimento do texto</li>
+        <li>Ideal para gestão visual e comunicação destacada no chão de fábrica</li>
+      </ul>
+    </div>
+  </div>
+  <!-- Print area for expedicao -->
+  <div id="exp-print-area" class="print-area"></div>
+</div>
+
+<!-- ============ GESTÃO VISUAL PAGE ============ -->
+<div id="page-gestao" class="page">
+  <div class="max-w-4xl mx-auto p-8">
+    <div class="bg-white rounded-2xl shadow-2xl overflow-hidden mb-8 print-hidden">
+      <div class="bg-gradient-to-r from-blue-700 via-cyan-600 to-cyan-500 p-8 text-white">
+        <div class="flex items-center justify-between">
+          <div>
+            <h1 class="text-4xl font-bold mb-2 tracking-tight">Gestão Visual</h1>
+            <p class="text-cyan-100">Crie etiquetas personalizadas com texto livre</p>
+          </div>
+          <div class="hidden md:block bg-white/10 backdrop-blur-sm rounded-lg p-4 border border-white/20">
+            <svg class="w-16 h-16 text-cyan-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+          </div>
+        </div>
+      </div>
+      <div class="p-8">
+        <div class="mb-6">
+          <label class="block text-sm font-semibold text-gray-700 mb-2">TEXTO DA ETIQUETA</label>
+          <textarea id="gv-text" rows="4" oninput="updateGVPreview()" class="w-full border-2 border-gray-300 rounded-xl px-4 py-3 focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 focus:outline-none text-gray-900 text-lg font-semibold uppercase resize-none" placeholder="DIGITE O TEXTO AQUI..." style="text-transform:uppercase"></textarea>
+          <p class="text-sm text-gray-500 mt-1">O tamanho da fonte se ajusta automaticamente ao conteúdo</p>
+        </div>
+        <div class="mb-8">
+          <label class="block text-sm font-semibold text-gray-700 mb-3">TAMANHO DA ETIQUETA</label>
+          <div class="grid grid-cols-2 gap-4">
+            <label id="gv-size-106-label" class="flex items-center p-4 border-2 rounded-xl cursor-pointer transition-all border-cyan-500 bg-cyan-50">
+              <input type="radio" name="gv-size" value="10x6" checked onchange="setGVSize(this)" class="h-5 w-5 text-cyan-600">
+              <div class="ml-3">
+                <span class="text-lg font-bold text-gray-800">10cm x 6cm</span>
+                <p class="text-sm text-gray-500">Etiqueta grande</p>
+              </div>
+            </label>
+            <label id="gv-size-103-label" class="flex items-center p-4 border-2 rounded-xl cursor-pointer transition-all border-gray-200 hover:border-cyan-300">
+              <input type="radio" name="gv-size" value="10x3" onchange="setGVSize(this)" class="h-5 w-5 text-cyan-600">
+              <div class="ml-3">
+                <span class="text-lg font-bold text-gray-800">10cm x 3cm</span>
+                <p class="text-sm text-gray-500">Etiqueta pequena</p>
+              </div>
+            </label>
+          </div>
+        </div>
+        <div class="flex gap-4">
+          <button onclick="generateGV()" class="flex items-center gap-2 bg-cyan-600 text-white px-8 py-3 rounded-xl hover:bg-cyan-700 transition-colors font-semibold shadow-lg">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+            Gerar Etiqueta
+          </button>
+          <button onclick="printGV()" class="flex items-center gap-2 bg-blue-700 text-white px-8 py-3 rounded-xl hover:bg-blue-800 transition-colors font-semibold shadow-lg">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+            Imprimir
+          </button>
+        </div>
+      </div>
+    </div>
+    <!-- GV Preview -->
+    <div id="gv-preview-section" style="display:none" class="print-hidden">
+      <h2 class="text-xl font-bold text-gray-700 mb-4 flex items-center gap-2">
+        <svg class="w-5 h-5 text-cyan-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+        Preview da Etiqueta
+      </h2>
+      <div style="background:#f1f5f9; padding:32px; border-radius:12px; display:flex; justify-content:center;">
+        <div id="gv-preview"></div>
+      </div>
+    </div>
+    <!-- GV Print area -->
+    <div id="gv-print-area" class="print-area" style="display:flex; justify-content:center; align-items:center; min-height:100vh;"></div>
+  </div>
+</div>
+
+<script>
+// ===== STATE =====
+let allLabels = [];
+let selectedIds = new Set();
+let filterMode = 'serial';
+let labelSize = '5x2';
+let gvSize = '10x6';
+
+// ===== NAVIGATION =====
+function showPage(page) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('page-' + page).classList.add('active');
+  document.getElementById('btn-' + page).classList.add('active');
+}
+
+document.getElementById('year').textContent = new Date().getFullYear();
+
+// ===== DATE FORMAT =====
+function formatDate(e) {
+  if (!e) return '';
+  const months = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+  let d, m, y;
+  if (typeof e === 'string' && (e.includes('/') || e.includes('-'))) {
+    const sep = e.includes('/') ? '/' : '-';
+    const parts = e.split(sep);
+    if (parts.length === 3) { d = parseInt(parts[0]); m = parseInt(parts[1]); y = parseInt(parts[2]); }
+    else return e;
+  } else {
+    const n = parseFloat(e);
+    if (isNaN(n)) return String(e);
+    const dt = new Date((n - 25569) * 86400 * 1000);
+    d = dt.getDate(); m = dt.getMonth()+1; y = dt.getFullYear();
+  }
+  if (m < 1 || m > 12 || d < 1 || d > 31) return String(e);
+  return `${months[m-1]} ${d}, ${y}`;
+}
+
+// ===== FILE UPLOAD =====
+function handleFileUpload(input) {
+  const file = input.files[0];
+  if (!file) return;
+  document.getElementById('upload-filename').textContent = file.name;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    const wb = XLSX.read(e.target.result, {type:'array'});
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(ws);
+    allLabels = rows.map((r, i) => ({
+      id: `${i}-${r['SERIAL NUMBER']||r['Serial Number']||r.ATIVO||r['S/N']||r.SN||i}-${Date.now()}-${Math.random().toString(36).substr(2,9)}`,
+      ecode: r['Cod. Embraer']||r['COD. EMBRAER']||r.ECODE||r.ecode||'',
+      pn: r.PN||r.pn||r['P/N']||r['p/n']||'',
+      gse: r.GSE||r.gse||'',
+      serialNumber: String(r['SERIAL NUMBER']||r['Serial Number']||r.ATIVO||r.ativo||r['S/N']||r.SN||r.sn||''),
+      location: r.Location||r.LOCATION||r.location||'',
+      expDate: r['Exp. Date']||r['EXP. DATE']||r['Exp.Date']||r.expDate||r['DATA VENC']||r['Data Venc']||'',
+      sjk: r.SJK||r.sjk||r['SJK']||'',
+      name: r['Descrição']||r['DESCRIÇÃO']||r.Descricao||r.DESCRICAO||r.descricao||r.GSE||r.gse||''
+    }));
+    selectedIds = new Set();
+    document.getElementById('ativos-content').style.display = 'block';
+    renderLabelList();
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+// ===== FILTER =====
+function setFilter(mode) {
+  filterMode = mode;
+  const serial = document.getElementById('btn-filter-serial');
+  const loc = document.getElementById('btn-filter-location');
+  const inp = document.getElementById('search-input');
+  if (mode === 'serial') {
+    serial.className = 'flex-1 px-4 py-2 rounded-lg font-medium transition-all bg-blue-600 text-white';
+    loc.className = 'flex-1 px-4 py-2 rounded-lg font-medium transition-all bg-gray-100 text-gray-700 hover:bg-gray-200';
+    inp.placeholder = 'Pesquisar por Serial Number...';
+  } else {
+    loc.className = 'flex-1 px-4 py-2 rounded-lg font-medium transition-all bg-blue-600 text-white';
+    serial.className = 'flex-1 px-4 py-2 rounded-lg font-medium transition-all bg-gray-100 text-gray-700 hover:bg-gray-200';
+    inp.placeholder = 'Pesquisar por Location...';
+  }
+  renderLabelList();
+}
+
+function getFiltered() {
+  const q = (document.getElementById('search-input').value||'').toLowerCase();
+  return allLabels.filter(l => filterMode === 'serial'
+    ? l.serialNumber.toLowerCase().includes(q)
+    : l.location.toLowerCase().includes(q));
+}
+
+// ===== RENDER LABEL LIST =====
+function renderLabelList() {
+  const filtered = getFiltered();
+  document.getElementById('label-count').textContent = filtered.length;
+  const grid = document.getElementById('label-grid');
+  grid.innerHTML = '';
+  filtered.forEach(l => {
+    const sel = selectedIds.has(l.id);
+    const div = document.createElement('div');
+    div.className = `p-4 border-2 rounded-lg cursor-pointer transition-all ${sel ? 'border-blue-500 bg-blue-50' : 'border-gray-200 hover:border-blue-300'}`;
+    div.onclick = () => toggleLabel(l.id);
+    div.innerHTML = `
+      <div class="flex items-center justify-between mb-2">
+        <span class="font-bold text-sm">S/N:</span>
+        <input type="checkbox" ${sel ? 'checked' : ''} onclick="event.stopPropagation(); toggleLabel('${l.id}')" class="h-5 w-5 text-blue-600">
+      </div>
+      <div class="text-lg font-bold text-gray-800 mb-1">${l.serialNumber||'—'}</div>
+      <div class="text-xs text-gray-600">
+        <div>ECODE: ${l.ecode}</div>
+        <div>GSE: ${l.gse}</div>
+        <div>Location: ${l.location}</div>
+      </div>`;
+    grid.appendChild(div);
+  });
+  updateSelectionUI();
+}
+
+function toggleLabel(id) {
+  if (selectedIds.has(id)) selectedIds.delete(id);
+  else selectedIds.add(id);
+  renderLabelList();
+}
+
+function selectAll() {
+  getFiltered().forEach(l => selectedIds.add(l.id));
+  renderLabelList();
+}
+
+function deselectAll() {
+  selectedIds = new Set();
+  renderLabelList();
+}
+
+function updateSelectionUI() {
+  const cnt = selectedIds.size;
+  const countEl = document.getElementById('selection-count');
+  const deselBtn = document.getElementById('deselect-btn');
+  const printBtn = document.getElementById('print-btn');
+  if (cnt > 0) {
+    countEl.innerHTML = `<span class="font-medium text-blue-600">${cnt} etiqueta(s) selecionada(s)</span>`;
+    deselBtn.style.display = 'flex';
+    printBtn.disabled = false;
+  } else {
+    countEl.innerHTML = 'Selecione as etiquetas para imprimir';
+    deselBtn.style.display = 'none';
+    printBtn.disabled = true;
+  }
+}
+
+// ===== PRINT MODAL =====
+function openPrintModal() {
+  if (selectedIds.size === 0) { alert('Selecione pelo menos uma etiqueta para imprimir'); return; }
+  document.getElementById('print-modal').style.display = 'flex';
+}
+function closePrintModal() { document.getElementById('print-modal').style.display = 'none'; }
+function setLabelSize(radio) {
+  labelSize = radio.value;
+  document.getElementById('size-5x2-label').className = `flex items-center p-4 border-2 rounded-lg cursor-pointer transition-all ${labelSize==='5x2'?'border-blue-500 bg-blue-50':'border-gray-200 hover:border-blue-300'}`;
+  document.getElementById('size-75x30-label').className = `flex items-center p-4 border-2 rounded-lg cursor-pointer transition-all ${labelSize==='75x30'?'border-blue-500 bg-blue-50':'border-gray-200 hover:border-blue-300'}`;
+}
+
+function buildLabel(data, size) {
+  const is5x2 = size === '5x2';
+  const sizeClass = is5x2 ? 'label-5x2' : 'label-75x30';
+  const snLen = (data.serialNumber||'').length;
+  const gseLen = (data.gse||'').length;
+  const nameLen = (data.name||'').length;
+  const fs = is5x2 ? { base:'6.5px', small:'5px', sn: snLen>15?'3.5px':snLen>10?'4px':'5px', gse: gseLen>15?'4px':gseLen>10?'5px':'6.5px', name: nameLen>25?'4px':nameLen>15?'5px':'6.5px' }
+    : { base:'10px', small:'7px', sn: snLen>20?'5px':snLen>15?'6px':'7px', gse: gseLen>20?'7px':gseLen>15?'8px':'10px', name: nameLen>35?'7px':nameLen>25?'8px':'10px' };
+  const svgId = 'bc-'+data.id.replace(/[^a-z0-9]/gi,'');
+  return `<div class="label-container ${sizeClass}" style="display:inline-block; margin:2mm;">
+    <div class="label-content">
+      <div class="label-header">
+        <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABQAAAAFBCAQAAACCpsqmAAAABGdBTUEAALGPC/xhBQAAACBjSFJNAAB6JgAAgIQAAPoAAACA6AAAdTAAAOpgAAA6mAAAF3CculE8AAAAAmJLR0QAAKqNIzIAAAAJcEhZcwAADiwAAA4sAfmb7hAAAAAHdElNRQfkBQ4LNwNsZRUYAABMcklEQVR42u3dd4BU1dk/8O+908vubO+9sYVdelXEgg1jxV6woTEm7xtTTKJv2i8xppievEk0GkFjNzEaNfpaQERARXpngaXD9jJ9bvn9sZqgIO7cndkzM/v9nL9Y9s4892GYeebcc58jgUaZ87AU5VkH7gr8l2YREoBs35B9WXjbAdGJICIiIhod6pCHiur0R01B6GKG5XD+ZTpmiE4EERER0ehwEv5bLjzVuVISVPxBtwzkfuky0zjRiSAiIiIaHSrQZM/9vHWvqOIPuimc8cNma4XoRBARERGNDoWoLfT82uwTV/7Javr9DemlohNBRERENBpcCqBkgvsVWRFX/kl62gu1xRWiU0FEREQ0GozDTGv+Zfat4lb+QZd014qKegcuEZ0MIiIiolT3FQD16VnfsXSJK/6gQ7dvLZwONIpOBxEREVGqmwigqjbtUVNYbPlnPZR3AVAtOh1EREREqW4iviUXnOpaIWliyz9zf97t/yXPFp0OIiIiolRXiwn23M9b94pc+QcdujmU9YMZ1ibR6SAiIiJKdRmozs/4tdkrtviDLqvpf2pws/ULERERUZyloWyi61+yKrr8k3T3c7UFhaLTQURERJTapuNUS+4lDqFNXz4q/1zvVIxh+UdEREQUV2WoSs/+H0un6OIPOnTHlpJpwGmiU0JERESUuk6BjorqtEdMIdGlH3To1v155wH1opNCRERElLoqcKZUdKpzueimL4PD3Jtz80+kWaKTQkRERJS6ajHdkX2Lba/owu/D8i+Y/d3Ztimik0JERESUunJRmZv5K3O/6MJvcMhaxh+a3HWik0JERESUqpoAlI13vSi+6cvgkHT3szW5+aLTQkRERJSqJmOWOf8ix2bxTV8+Gs63KmtyRKeFiIiIKFXVoCkj6y5Ll+ii7z/DsblsCqCLTgwRERFRKroYQFlV+qOmoOii7z/Dti//XGCy6NQQERERpaImnCcXn+5cLidE05fBYenOvn6+VCs6NURERESpqAAz7DkJ0/RlcJgC2XefYW0SnRoiIiKi1NOMctTlZ/zCPCC65PtY+adm/m68u1F0coiIiIhSTwt0FLe4X5IV0SXf0UPS056uzqkSnRwiIiKi1NOE00yFl9g3JU7Tl8Hyz/lmRUUWZotODxEREVGqqcBYT+a3rAnU9GVwODaUTXaLTg4RERFRqtFhRXll+iOJ1PRlcNj2F50N3C46QURERESpZTqulAtPTaymL4PD0pVzrYJm0QkiIiIiSiU6ctBsy7vFtiexVv5Bh27yZd0501wjOkVEREREqeQUpKE+33OfxSu62Dt2yJGMX01ys/wjIiIiiqF6AMVj0/4pR0QXe8cp//T0J8fkVIhOEREREVEqacF55oKL7BsS79IvdEl3vV5aViI6RURERESppBBj0rK/Ze0QXeodf9jXlI4DpotOEhEREVHqyEVVVdrDppDoQu/4w7an+EyAG78RERERxcgcfFEumOVaLiVc05fBYe3Kvwq4SHSaiIiIiFJFPVrsuQusbYm48g86dLM36ytnmTj7R0RERBQT5wOoycu4z9wvusz7tCFHPPdNdFSJThQRERFRaqiGhLIW9wuJ2PTlw/JP8zzWlFMqOlFEREREqWEsLjHnXeDYmKiXfqFLuvu1irJC0YkiIiIiSg2laEjL/palXXSRd6LhWFU81oHHRKeKiIiIKDVUVaYvTNSmL4PDtrP4NGCS6EQRERERJb8r8IxUNMv5TqI2fRkc1s6CK3SMEZ0sIiIiouTXgsmOnJtsexN35R906GZfzn/fLJ8sOllEREREye5vAGpyM39u7hNd4J14yGHPvePtnP0jIiIiGqZp0FE+zvUPkyq6wDvxkLT0Rc2ZJaLTRURERJTsqnGuKf8Cx/rEvvQLXdLTXq0tKxCdLiIiIqJkV43xadl3WjtEl3efPZyrSppyRKeLiIiIKLlNAVBR5lloCogu7j572HYUzgLmik4ZERERUTKrx5MomeVcKgsv7j57WA8XXLpcGic6ZURERETJrBFT7Dk32NtEl3ZDGRZv7hdvlceLThkRERFRMitDdV7mTxO96cvgMIUzfzDJVi86ZURERETJ60xslUrHpj0vR0SXdkMZspr253pPreikERERESWvakwyFV5kX5foTV8Gh6S7XxpTnId5otNGRERElJyuQAEmpGV9PRmavgyWf673Khoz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ERERpaZGTDcVzLNvTKzGMI7tJSexKyARERFRnFwJHSXj3C8l1h4hzhUVjRI+Jzo5RERERKmqDLX5GfeZE2iPEEl3vVBRlFB3qBAREdFx8S7gJNUHp6/87eB+dZyaKTqWj6i1albmUmewX3QgREREdEIsAJNWP7KVCet6PlCr1HJdEh0NAOiS0qyZq5fZlG7RoRAREdEJsABMYu2owuq9xW9o6UqjbhYdDQDocmScb6BllUM7IjoUIiIiotQ1Fi3urC9bD4teA/jRsHTkXqmDXQGJiIiI4mgSrpKKznasSpTGMLa9+WfYRCeFiIiIKLV9AUB5XdoTibJHiHN9+UQ7xotOCxERER0X1wCmhFUAMrsy3tRCSovmFB0NoORHxhS/va9nLraKDoWIiIiOwQIwZfQiN1i1YmC73qLmiI4FUCrC+XlLD/r7RAdCREREx2ABmEI64VKv3bJjpVKqVotvDKM0qM7spa5Ir+hAiIiI6BNYAKaUDjiw5lDZ67pFGatZxcaiy+oEJdy4wqp1iU4LERERfQwLwBSzE0CJL3dp8IA6XvOIjUUzKZP6O05fq+nsCkhEREQUZydBR9HJrrclTfT9wNb9eecDp4lOCBEREVHqexZAdXn6n80B0SWgfXvBzDTR6SAiIqKj8BJwinoagKcvc7HWH2nWhNZfarbekvOO1BEUnRIiIiL6EAvAFNaL8nDd+70b9SYlHwLvClaKlaqCt+T+M7FNdEqIiIgILABT3CGYtH2tRUuVfLVOF/hvrdSEPHlvtYe6RSeEiIiIwAIw5XXhbKzqrHxdUdQWzSEqCl1SmyNyzjsehS1hiIiIxGMBmPJaARQGC5cHd6ktaraoKHSTOjnSe9IqSW8XnRAiIqJRjwXgqNCOenXjxvzlWpVSKWqPEM0SmXxk33Ube8CugEREREQjpAQ1hZ5fm70CuwLuLpzDroBERESicQZwFOlHpjdriX440qJliIlAzVDH57574HBAdCqIiIhGNRaAo0oPmpVpaw6s0mqVEjGNYdR8rSFrmbXbJzoVREREo5jA7nAkRjVCsNR2/zz4OV3I88tS+oO1X/YF1opOBBER0aj1/wGfn4OVv3ttigAAACV0RVh0ZGF0ZTpjcmVhdGUAMjAyMC0wNS0xNFQxMTo0MzoxOSswMDowMCPE2bMAAAAldEVYdGRhdGU6bW9kaWZ5ADIwMjAtMDUtMTNUMTg6MjY6MjMrMDA6MDAMlso4AAAATXRFWHRzb2Z0d2FyZQBJbWFnZU1hZ2ljayA2LjguOS05IFExNiB4ODZfNjQgMjAxOS0xMS0xMiBodHRwOi8vd3d3LmltYWdlbWFnaWNrLm9yZ2RU/qAAAAAYdEVYdFRodW1iOjpEb2N1bWVudDo6UGFnZXMAMaf/uy8AAAAYdEVYdFRodW1iOjpJbWFnZTo6SGVpZ2h0ADYwMQ3ZjSMAAAAYdEVYdFRodW1iOjpJbWFnZTo6V2lkdGgAMjQwMNKIpQ0AAAAZdEVYdFRodW1iOjpNaW1ldHlwZQBpbWFnZS9wbmc/slZOAAAAF3RFWHRUaHVtYjo6TVRpbWUAMTU4OTM5NDM4MyqP/6MAAAATdEVYdFRodW1iOjpTaXplADQyLjNLQkKfKOv7AAAAJHRFWHRUaHVtYjo6VVJJAGZpbGU6Ly9lbWJyYWVyLWxvZ28tMS5wbmeUrMfbAAAAAElFTkSuQmCC" alt="EMBRAER" style="max-height:100%; max-width:100%; object-fit:contain;">
+      </div>
+      <div class="label-info">
+        <div class="info-row">
+          <div class="info-item" style="font-size:${fs.small}"><span style="font-weight:bold;text-transform:uppercase">ECODE:</span><span style="margin-left:2px;font-size:${fs.base}">${data.ecode||''}</span></div>
+          <div class="info-item" style="font-size:${fs.small}"><span style="font-weight:bold;text-transform:uppercase">GSE:</span><span style="margin-left:2px;font-size:${fs.gse}">${data.gse||''}</span></div>
+        </div>
+        <div class="info-row">
+          <div class="info-item-full-left" style="font-size:${fs.small}"><span style="font-weight:bold;text-transform:uppercase">PN:</span><span style="margin-left:2px;font-size:${fs.base}">${data.pn||''}</span></div>
+          <div class="info-item" style="font-size:${fs.small}"><span style="font-weight:bold;text-transform:uppercase">EXP.DATE:</span><span style="margin-left:2px;font-size:${fs.base}">${formatDate(data.expDate)}</span></div>
+        </div>
+        <div class="info-row">
+          <div class="info-item-name" style="font-size:${fs.small}"><span style="font-weight:bold;text-transform:uppercase">NAME:</span><span style="margin-left:2px;font-size:${fs.name}">${data.name||''}</span></div>
+          <div class="info-item" style="font-size:${fs.small}"><span style="font-weight:bold;text-transform:uppercase">LOCATION:</span><span style="margin-left:2px;font-size:${fs.base}">${data.location||''}</span></div>
+        </div>
+      </div>
+      <div class="label-divider"></div>
+      <div class="label-sjk">${data.sjk||''}</div>
+      <div class="label-barcode"><svg id="${svgId}" style="max-width:100%"></svg></div>
+      <div class="label-serial" style="font-size:${fs.sn};font-weight:bold">${data.serialNumber||''}</div>
+    </div>
+  </div>`;
+}
+
+function renderBarcodes(ids) {
+  ids.forEach(id => {
+    const svgId = 'bc-'+id.replace(/[^a-z0-9]/gi,'');
+    const el = document.getElementById(svgId);
+    if (!el) return;
+    const label = allLabels.find(l => l.id === id);
+    if (!label || !label.serialNumber) return;
+    try {
+      JsBarcode(el, label.serialNumber, {
+        format: 'CODE128', width: labelSize==='5x2'?0.8:1, height: labelSize==='5x2'?14:20,
+        displayValue: false, margin:0, background:'#ffffff', lineColor:'#000000'
+      });
+    } catch(e) { console.warn('Barcode error:', e); }
+  });
+}
+
+function doPrint() {
+  closePrintModal();
+  const area = document.getElementById('print-area');
+  const ids = Array.from(selectedIds);
+  area.innerHTML = ids.map(id => {
+    const label = allLabels.find(l => l.id === id);
+    return label ? buildLabel(label, labelSize) : '';
+  }).join('');
+  setTimeout(() => {
+    renderBarcodes(ids);
+    setTimeout(() => window.print(), 300);
+  }, 100);
+}
+
+// ===== EXPEDIÇÃO =====
+function getExpData() {
+  return {
+    order: document.getElementById('exp-order').value,
+    supplier: document.getElementById('exp-supplier').value,
+    desc: document.getElementById('exp-desc').value,
+    pn: document.getElementById('exp-pn').value,
+    qty: document.getElementById('exp-qty').value,
+    date: document.getElementById('exp-date').value,
+    dest: document.getElementById('exp-dest').value,
+    obs: document.getElementById('exp-obs').value,
+  };
+}
+
+function buildExpedicaoLabel(d) {
+  return `<div class="expedicao-label">
+    <div class="exp-header">
+      <div class="exp-logo-group">
+        <div class="exp-logo-box" style="background:#003087; color:white; font-size:18px; letter-spacing:2px;">✈ P2E</div>
+        <div class="exp-logo-box" style="font-size:16px;">EMBRAER</div>
+        <div class="exp-logo-box" style="font-size:12px;">FERRAMENTARIA<br>SJK</div>
+      </div>
+      <div style="text-align:right">
+        <div style="font-weight:900; font-size:22px; letter-spacing:2px; color:#003087;">EXPEDIÇÃO</div>
+        <div style="font-size:13px; color:#666">SHIPPING LABEL</div>
+      </div>
+    </div>
+    <div class="exp-content">
+      ${d.order ? `<div class="exp-field"><span class="exp-label-txt">Nº DO PEDIDO:</span><span class="exp-value">${d.order}</span></div>` : ''}
+      ${d.supplier ? `<div class="exp-field"><span class="exp-label-txt">FORNECEDOR:</span><span class="exp-value">${d.supplier}</span></div>` : ''}
+      ${d.desc ? `<div class="exp-field"><span class="exp-label-txt">DESCRIÇÃO:</span><span class="exp-value">${d.desc}</span></div>` : ''}
+      ${d.pn ? `<div class="exp-field"><span class="exp-label-txt">PART NUMBER:</span><span class="exp-value">${d.pn}</span></div>` : ''}
+      ${d.qty ? `<div class="exp-field"><span class="exp-label-txt">QUANTIDADE:</span><span class="exp-value">${d.qty}</span></div>` : ''}
+      ${d.date ? `<div class="exp-field"><span class="exp-label-txt">DATA:</span><span class="exp-value">${d.date}</span></div>` : ''}
+      ${d.dest ? `<div class="exp-field"><span class="exp-label-txt">DESTINO:</span><span class="exp-value">${d.dest}</span></div>` : ''}
+      ${d.obs ? `<div class="exp-field"><span class="exp-label-txt">OBSERVAÇÕES:</span><span class="exp-value">${d.obs}</span></div>` : ''}
+    </div>
+    <div style="text-align:center; font-size:10px; color:#999; border-top:1px solid #ccc; padding-top:6px; margin-top:4px;">FERRAMENTARIA SJK | EMBRAER | P2E</div>
+  </div>`;
+}
+
+function generateExpedicao() {
+  const d = getExpData();
+  const preview = document.getElementById('exp-preview');
+  preview.innerHTML = buildExpedicaoLabel(d);
+  document.getElementById('exp-preview-wrapper').style.display = 'block';
+}
+
+function printExpedicao() {
+  const d = getExpData();
+  const area = document.getElementById('exp-print-area');
+  area.innerHTML = buildExpedicaoLabel(d);
+  setTimeout(() => window.print(), 100);
+}
+
+// ===== GESTÃO VISUAL =====
+function setGVSize(radio) {
+  gvSize = radio.value;
+  document.getElementById('gv-size-106-label').className = `flex items-center p-4 border-2 rounded-xl cursor-pointer transition-all ${gvSize==='10x6'?'border-cyan-500 bg-cyan-50':'border-gray-200 hover:border-cyan-300'}`;
+  document.getElementById('gv-size-103-label').className = `flex items-center p-4 border-2 rounded-xl cursor-pointer transition-all ${gvSize==='10x3'?'border-cyan-500 bg-cyan-50':'border-gray-200 hover:border-cyan-300'}`;
+  updateGVPreview();
+}
+
+function calcFontSize(text, w_cm, h_cm) {
+  const len = text.length;
+  const lines = text.split('\n').length;
+  const baseSize = Math.min(w_cm, h_cm) * 20;
+  let fs = baseSize / Math.max(1, Math.ceil(len / (w_cm * 3)));
+  fs = fs / lines;
+  return Math.min(Math.max(fs, 10), 120);
+}
+
+function buildGVLabel(text, size) {
+  const sizeClass = size === '10x6' ? 'gv-10x6' : 'gv-10x3';
+  const w = 10, h = size === '10x6' ? 6 : 3;
+  const fs = calcFontSize(text||'', w, h);
+  return `<div class="gv-label ${sizeClass}" style="font-size:${fs}px; line-height:1.2;">
+    ${(text||'TEXTO').toUpperCase().replace(/\n/g, '<br>')}
+  </div>`;
+}
+
+function updateGVPreview() {
+  const text = document.getElementById('gv-text').value;
+  const prev = document.getElementById('gv-preview');
+  if (prev && text) {
+    prev.innerHTML = buildGVLabel(text, gvSize);
+    document.getElementById('gv-preview-section').style.display = 'block';
+  }
+}
+
+function generateGV() {
+  const text = document.getElementById('gv-text').value;
+  if (!text.trim()) { alert('Digite um texto para a etiqueta.'); return; }
+  document.getElementById('gv-preview').innerHTML = buildGVLabel(text, gvSize);
+  document.getElementById('gv-preview-section').style.display = 'block';
+}
+
+function printGV() {
+  const text = document.getElementById('gv-text').value;
+  if (!text.trim()) { alert('Digite um texto para a etiqueta.'); return; }
+  const area = document.getElementById('gv-print-area');
+  area.innerHTML = buildGVLabel(text, gvSize);
+  setTimeout(() => window.print(), 100);
+}
+</script>
+</body>
+</html>
